@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PSKRIPS - Wind Speed</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+
+	.layout {
+	  display: flex;
+	  flex-direction: column;
+	  height: 100%;
+	  width: 100%;
+	  overflow: hidden;
+	}
+	#renderCanvas {
+	  flex: 1 1 auto;
+	  min-height: 0;
+	  display: block;
+	  width: 100%;
+	}
+
+	#colorBarContainer {
+	  flex-shrink: 0;
+	  height: 15%;
+	  min-height: 70px;
+	  background: black;
+	  border-top: 1px solid #333;
+	  padding: 8px 10px 16px 10px;
+	  box-sizing: border-box;
+	  overflow: hidden;
+	}
+
+
+    .color-bar-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      margin: 0 auto;
+      text-align: center;
+      height: 100%;
+    }
+
+    .color-bar-title {
+      font-size: 14px;
+      font-weight: bold;
+      margin-bottom: 8px;
+      color: white;
+    }
+
+    .color-bar {
+      height: 10px;
+      width: 100%;
+      background: linear-gradient(
+        to right,
+        #3b4fc1 0%,
+        #7ea9fa 16.667%,
+        #aecdf8 33.333%,
+        #dcdcdc 50%,
+        #f4c1a7 66.667%,
+        #ef876b 83.333%,
+        #b40427 100%
+      );
+      border: 1px solid #999;
+      position: relative;
+    }
+
+    .tick-line {
+      position: absolute;
+      top: 100%;
+      width: 1px;
+      height: 3px;
+      background-color: white;
+      transform: translateX(-50%);
+    }
+
+    .tick-line.t120 {
+      left: 100%;
+      transform: translateX(-100%);
+    }
+
+    .tick-labels {
+      position: relative;
+      height: 20px;
+    }
+
+    .tick {
+      position: absolute;
+      top: 100%;
+      transform: translate(-50%, -80%);
+      font-size: 12px;
+      font-family: Arial, sans-serif;
+      color: white;
+      white-space: nowrap;
+    }
+
+    .t0   { left: 0%; }
+    .t20  { left: 16.667%; }
+    .t40  { left: 33.333%; }
+    .t60  { left: 50%; }
+    .t80  { left: 66.667%; }
+    .t100 { left: 83.333%; }
+    .t120 { left: 100%; transform: translate(-50%, -80%); }
+
+    #videoSlider {
+      width: 100%;
+      margin-top: 14px;
+      -webkit-appearance: none;
+      background: #666;
+      height: 2px;
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    #customLoader {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      background: black;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid white;
+      border-top: 4px solid transparent;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    .loading-text {
+      margin-top: 12px;
+      color: white;
+      font-size: 16px;
+      font-family: Arial, sans-serif;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+	/* @media (max-height: 600px) {
+	  #colorBarContainer {
+		height: calc(10px + 10px + 12px + 10px);
+		padding: 3px 8px 5px 8px;
+	  }
+	} */
+	
+	@media (max-height: 600px) {
+	#colorBarContainer {
+    height: 90px;
+    padding: 6px 10px 10px 10px;
+	}
+	}
+
+      .color-bar-title {
+        font-size: 14px;
+      }
+
+      .tick {
+        font-size: 12px;
+      }
+
+      .t120 {
+        font-size: 12px;
+      }
+    }
+  </style>
+
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylon.glTF2FileLoader.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <canvas id="renderCanvas"></canvas>
+
+    <div id="colorBarContainer">
+      <div class="color-bar-wrapper">
+        <div class="color-bar-title">Wind Speed (km/h)</div>
+        <div class="color-bar">
+          <div class="tick-line t0"></div>
+          <div class="tick-line t20"></div>
+          <div class="tick-line t40"></div>
+          <div class="tick-line t60"></div>
+          <div class="tick-line t80"></div>
+          <div class="tick-line t100"></div>
+          <div class="tick-line t120"></div>
+        </div>
+        <div class="tick-labels">
+          <div class="tick t0">0</div>
+          <div class="tick t20">20</div>
+          <div class="tick t40">40</div>
+          <div class="tick t60">60</div>
+          <div class="tick t80">80</div>
+          <div class="tick t100">100</div>
+          <div class="tick t120">120</div>
+        </div>
+        <input type="range" id="videoSlider" min="0" max="1" step="0.01" value="0">
+      </div>
+    </div>
+  </div>
+
+  <div id="customLoader">
+    <div class="spinner"></div>
+    <div class="loading-text">Loading...</div>
+  </div>
+  
+	<script>
+	const canvas = document.getElementById("renderCanvas");
+    const engine = new BABYLON.Engine(canvas, true);
+    engine.loadingScreen.displayLoadingUI = () => {};
+    engine.loadingScreen.hideLoadingUI = () => {};
+
+    let videoTex = null;
+    let videoPlaying = true;
+    let clickStart = null;
+    const slider = document.getElementById("videoSlider");
+    let isSeeking = false;
+
+    let defaultAlpha, defaultBeta, defaultRadius, defaultTarget;
+
+    const createScene = async () => {
+      const scene = new BABYLON.Scene(engine);
+      scene.clearColor = new BABYLON.Color4(0, 0, 0, 1);
+
+      const camera = new BABYLON.ArcRotateCamera("camera", Math.PI / 2, Math.PI / 80, 2.5, BABYLON.Vector3.Zero(), scene);
+      camera.attachControl(canvas, true);
+      camera.minZ = 0.01;
+      camera.wheelPrecision = 50;
+      camera.pinchPrecision = 100;
+      camera.lowerRadiusLimit = 0.5;
+      camera.upperRadiusLimit = 200;
+
+      // Store default view
+      defaultAlpha = camera.alpha;
+      defaultBeta = camera.beta;
+      defaultRadius = camera.radius;
+      defaultTarget = camera.target.clone();
+
+      new BABYLON.HemisphericLight("light", new BABYLON.Vector3(0, 1, 0), scene);
+
+      await BABYLON.SceneLoader.AppendAsync("assets/", "pskrips_wind.glb", scene);
+
+      const terrain = scene.getMeshByName("DEM_Mesh");
+      if (!terrain) return scene;
+
+      videoTex = new BABYLON.VideoTexture("videoTex", "assets/pskrips_wind.mp4", scene, true, true, BABYLON.VideoTexture.TRILINEAR_SAMPLINGMODE, { autoPlay: true, loop: true, muted: true });
+      const videoElement = videoTex.video;
+
+      videoTex.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE;
+      videoTex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
+
+      const mat = terrain.material;
+      if (mat && mat.albedoTexture !== undefined) {
+        mat.albedoTexture = videoTex;
+      } else {
+        const videoMat = new BABYLON.StandardMaterial("videoMat", scene);
+        videoMat.emissiveTexture = videoTex;
+        videoMat.backFaceCulling = false;
+        terrain.material = videoMat;
+      }
+
+      videoElement.addEventListener("loadedmetadata", () => {
+        slider.max = videoElement.duration;
+      });
+
+      videoElement.addEventListener("timeupdate", () => {
+        if (!isSeeking) slider.value = videoElement.currentTime;
+      });
+
+      slider.addEventListener("input", () => {
+        isSeeking = true;
+        videoElement.pause();
+      });
+
+      slider.addEventListener("change", () => {
+        videoElement.currentTime = parseFloat(slider.value);
+        isSeeking = false;
+        if (videoPlaying) videoElement.play();
+      });
+
+      videoElement.addEventListener("loadeddata", () => {
+        document.getElementById("customLoader").style.display = "none";
+      });
+
+      scene.onBeforeRenderObservable.add(() => {
+        if (videoTex.video && videoTex.video.readyState >= 2 && videoTex.video.paused && videoPlaying && !isSeeking) {
+          videoTex.video.play();
+        }
+      });
+
+      return scene;
+    };
+
+    createScene().then(scene => {
+      engine.runRenderLoop(() => scene.render());
+
+      // Double-click resets camera
+      canvas.addEventListener("dblclick", () => {
+        const camera = scene.activeCamera;
+        if (camera && camera instanceof BABYLON.ArcRotateCamera) {
+          camera.setTarget(defaultTarget);
+          camera.alpha = defaultAlpha;
+          camera.beta = defaultBeta;
+          camera.radius = defaultRadius;
+        }
+      });
+    });
+
+    window.addEventListener("resize", () => engine.resize());
+
+    canvas.addEventListener("pointerdown", (e) => {
+      clickStart = { x: e.clientX, y: e.clientY };
+    });
+
+    canvas.addEventListener("pointerup", (e) => {
+      if (!clickStart || !videoTex || !videoTex.video) return;
+      const dx = Math.abs(e.clientX - clickStart.x);
+      const dy = Math.abs(e.clientY - clickStart.y);
+      const dragDistance = Math.sqrt(dx * dx + dy * dy);
+
+      if (dragDistance < 5) {
+        if (videoPlaying) videoTex.video.pause();
+        else videoTex.video.play();
+        videoPlaying = !videoPlaying;
+      }
+
+      clickStart = null;
+    });
+	</script>
+
+</body>
+</html>
